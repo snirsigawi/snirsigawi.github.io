@@ -23,6 +23,26 @@ export type CalendarEvent = {
   recurringEventId: string | null;
 };
 
+const NETWORK_ERROR_MESSAGE =
+  "לא ניתן להתחבר ליומן Google. בדקו את החיבור לאינטרנט או ה־VPN ונסו שוב.";
+
+/** Fetch with short retries; network-level failures become a readable error. */
+async function fetchCalendar(url: string): Promise<Response> {
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return await fetch(url);
+    } catch (err) {
+      lastError = err;
+      if (attempt < 2) {
+        await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+      }
+    }
+  }
+  console.error("Google Calendar request failed:", lastError);
+  throw new Error(NETWORK_ERROR_MESSAGE);
+}
+
 /** Upcoming events from the public teaching calendar. */
 export async function listUpcomingEvents(
   max = 5,
@@ -39,7 +59,7 @@ export async function listUpcomingEvents(
   url.searchParams.set("timeMin", timeMin.toISOString());
   if (timeMax) url.searchParams.set("timeMax", timeMax.toISOString());
 
-  const res = await fetch(url.toString());
+  const res = await fetchCalendar(url.toString());
   if (!res.ok) {
     let detail = "";
     try {
